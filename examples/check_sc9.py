@@ -10,7 +10,8 @@ import cv2 as cv
 import numpy as np
 
 
-def audit(folder):
+def audit(folder, *, starts=STARTS, offset=OFFSET, movie='Edge-UGAMM_01h10-01h19.mp4',
+          games=None):
     manual = np.loadtxt(folder / 'manual.csv', delimiter=',', skiprows=1)
     raw = np.loadtxt(folder / 'peaks.csv', delimiter=',', skiprows=1)
     errors = []
@@ -24,12 +25,12 @@ def audit(folder):
             diffs = np.linalg.norm(seen - points[ORDERS], axis=2) / SCALE
             k = diffs.sum(axis=1).argmin()
             for a, b, d in zip(seen, points[ORDERS[k]], diffs[k]):
-                writer.writerow([OFFSET + row[0] / 2, *a, *b, d])
+                writer.writerow([offset + row[0] / 2, *a, *b, d])
                 errors.append(d)
 
-    cap = cv.VideoCapture(str(folder / 'Edge-UGAMM_01h10-01h19.mp4'))
+    cap = cv.VideoCapture(str(folder / movie))
     clips = []
-    for start in STARTS:
+    for start in starts:
         cap.set(cv.CAP_PROP_POS_FRAMES, start * 15 - 1)
         frames = []
         for i in range(61):
@@ -52,7 +53,7 @@ def audit(folder):
         np.nanmean(metrics(rows[:, 2:].reshape(-1, 4, 2)), axis=0)
         for rows in np.split(video, 3)], axis=0))
     timing = []
-    for path in sorted(folder.glob('game[0-9][0-9].csv')):
+    for path in sorted((games or folder).glob('game[0-9][0-9].csv')):
         t, _ = sample_game(path)
         timing.append(float(np.max(abs(t - np.arange(121) / 2))))
     results = dict(n=len(errors), mean_error_m=float(np.mean(errors)),

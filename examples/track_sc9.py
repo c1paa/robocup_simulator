@@ -62,7 +62,7 @@ def select(cap, out):
         raise ValueError(f'Visibility selection changed, review {chosen}')
 
 
-def extract(path, out, scan=False):
+def extract(path, out, scan=False, *, starts=STARTS, offset=OFFSET):
     cap = cv.VideoCapture(str(path))
     if not cap.isOpened() or cap.get(cv.CAP_PROP_FPS) != 30:
         raise ValueError('Expected the 30 fps SC9 excerpt')
@@ -76,7 +76,7 @@ def extract(path, out, scan=False):
                          for a in ('x', 'z')])
         peaks = csv.writer(raw)
         peaks.writerow(['half_second', 'rank', 'grid_x', 'grid_z', 'score'])
-        for clip, start in enumerate(STARTS, 1):
+        for clip, start in enumerate(starts, 1):
             cap.set(cv.CAP_PROP_POS_FRAMES, start * 15)
             for i in range(start, start + 61):
                 ok, img = cap.read()
@@ -86,7 +86,7 @@ def extract(path, out, scan=False):
                 for rank, candidate in enumerate(candidates, 1):
                     peaks.writerow([i, rank, *candidate])
                 points = candidates[:4, :2].copy()
-                writer.writerow([clip, OFFSET + i / 2, *((points - ORIGIN) / SCALE).flat])
+                writer.writerow([clip, offset + i / 2, *((points - ORIGIN) / SCALE).flat])
                 if i - start in (0, 30, 60):
                     for x, y in points.astype(int):
                         cv.circle(warp, (x, y), 21, (0, 0, 255), 2)
