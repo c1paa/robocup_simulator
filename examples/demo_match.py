@@ -47,32 +47,12 @@ def main():
     for r in robots.values():
         r.wait_for_start()
 
-    # Learn the yaw convention: drive body-forward briefly and compare the motion with the reported yaw.
-    p0 = {s: robots[s].get_pose() for s in SLOTS}
-    for s in SLOTS:
-        robots[s].send_velocity(0.5, 0.0, 0.0)
-    time.sleep(0.5)
-    sign = {}
-    for s in SLOTS:
-        p1 = robots[s].get_pose()
-        ang = math.atan2(p1[2] - p0[s][2], p1[0] - p0[s][0])
-        yaw = p1[3] if abs(p1[3]) < 7 else math.radians(p1[3])
-        sign[s] = 1.0 if abs(wrap(ang - yaw)) <= abs(wrap(ang + yaw)) else -1.0
-    # ...and the sign of the lateral command vy (is +vy along (-sin yaw, cos yaw) in the xz plane?)
-    for s in SLOTS:
-        robots[s].send_velocity(0.0, 0.0, 0.0)
-    time.sleep(0.3)
-    p0 = {s: robots[s].get_pose() for s in SLOTS}
-    for s in SLOTS:
-        robots[s].send_velocity(0.0, 0.5, 0.0)
-    time.sleep(0.5)
-    side_sign = {}
-    for s in SLOTS:
-        p1 = robots[s].get_pose()
-        yaw = sign[s] * (p1[3] if abs(p1[3]) < 7 else math.radians(p1[3]))
-        mx, mz = p1[0] - p0[s][0], p1[2] - p0[s][2]
-        side_sign[s] = 1.0 if (-mx * math.sin(yaw) + mz * math.cos(yaw)) >= 0 else -1.0
-    print("yaw sign per robot:", sign, " vy sign:", side_sign)
+    # Conventions, measured at non-zero headings (docs/personal-project/evidence/sc9_v2/before.csv/after.csv):
+    # the reported yaw y turns body +X toward world -Z, so the heading angle in the xz plane is -y, and
+    # +vy is along (-sin(-y), cos(-y)). An earlier version of this script "calibrated" the sign from a
+    # drive at yaw = 0, where both signs fit equally well, and silently kept +1 (wrong).
+    sign = {s: -1.0 for s in SLOTS}
+    side_sign = {s: 1.0 for s in SLOTS}
 
     stats = {
         "seconds": seconds, "goals": {"yellow": 0, "blue": 0}, "goal_events": [],
@@ -92,6 +72,12 @@ def main():
         bx, bz = ball[0], ball[2]
         poses = {s: robots[s].get_pose() for s in SLOTS}
 
+        # the team-mate nearer the ball attacks; the other only follows at a 0.35 m offset (two robots
+        # sent to the same point block each other)
+        primary = {}
+        for team in ("yellow", "blue"):
+            mates = [m for m in SLOTS if TEAM[m] == team]
+            primary[team] = min(mates, key=lambda m: math.hypot(poses[m][0] - bx, poses[m][2] - bz))
         for s in SLOTS:
             x, z = poses[s][0], poses[s][2]
             yaw = sign[s] * (poses[s][3] if abs(poses[s][3]) < 7 else math.radians(poses[s][3]))
@@ -107,13 +93,15 @@ def main():
                 tx, tz = bx + ux * 0.15, bz + uz * 0.15
             else:
                 tx, tz = bx - ux * 0.25, bz - uz * 0.25
+            if primary[TEAM[s]] != s:
+                tx, tz = bx - ux * 0.35, bz - uz * 0.35 + (0.35 if z > bz else -0.35)
             dx, dz = tx - x, tz - z
             d = math.hypot(dx, dz) or 1.0
             dx, dz = dx / d, dz / d
             fwd = dx * math.cos(yaw) + dz * math.sin(yaw)
             side = -dx * math.sin(yaw) + dz * math.cos(yaw)
             face = math.atan2(bz - z, bx - x)
-            omega = max(-2.0, min(2.0, 3.0 * wrap(face - yaw)))
+            omega = -max(-2.0, min(2.0, 3.0 * wrap(face - yaw)))  # reported yaw grows with +omega, heading = -yaw
             k = min(1.0, d / 0.3)
             robots[s].send_velocity(SPEED * k * fwd, SPEED * k * side * side_sign[s], omega)
             robots[s].dribble(1.0)

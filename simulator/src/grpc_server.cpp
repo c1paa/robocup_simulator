@@ -229,11 +229,14 @@ void GrpcServer::update(float dt)
         // image this tick -- see the single-robot version of this comment
         // (now per-robot, since each robot's camera has its own stream_fps
         // gating and frameChanged() flag).
-        if (binding.camera && binding.camera->frameChanged()) {
+        // Headless robots publish telemetry every tick without an image.
+        if (!binding.camera || binding.camera->frameChanged()) {
             std::lock_guard<std::mutex> lock(state.mtx);
-            state.image  = binding.camera->imageData();
-            state.width  = binding.camera->imageWidth();
-            state.height = binding.camera->imageHeight();
+            if (binding.camera) {
+                state.image  = binding.camera->imageData();
+                state.width  = binding.camera->imageWidth();
+                state.height = binding.camera->imageHeight();
+            }
             if (binding.robot) {
                 state.position        = binding.robot->position();
                 state.yaw             = binding.robot->orientation();

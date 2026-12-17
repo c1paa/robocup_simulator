@@ -37,8 +37,10 @@ bool App::init(const std::string& configDir)
         std::cerr << "[Config] Warning: " << e.what() << ". Using defaults." << std::endl;
     }
 
-    if (!initSDL()) return false;
-    if (!initGL())  return false;
+    if (std::getenv("ROBOCUP_HEADLESS")) {
+        if (SDL_Init(SDL_INIT_TIMER) < 0) return false;
+        std::cout << "[Headless] No viewer or camera images, target 30 Hz." << std::endl;
+    } else if (!initSDL() || !initGL()) return false;
 
     m_panSensitivity   = cfg.getFloat("/viewer/pan_sensitivity",   0.5f);
     m_orbitSensitivity = cfg.getFloat("/viewer/orbit_sensitivity", 0.15f);
@@ -65,18 +67,20 @@ bool App::init(const std::string& configDir)
     m_physics->init(cfg);
     m_field->init(cfg);
     m_ball->init(cfg, m_physics->world());
-    m_debugOverlay->init();
-    m_renderer->init(m_width, m_height);
-    m_renderer->setLighting(
-        glm::vec3(cfg.getFloat("/scene/light/direction/0", 0.5f),
-                  cfg.getFloat("/scene/light/direction/1", -1.0f),
-                  cfg.getFloat("/scene/light/direction/2", 0.3f)),
-        glm::vec3(cfg.getFloat("/scene/light/ambient/0", 0.25f),
-                  cfg.getFloat("/scene/light/ambient/1", 0.25f),
-                  cfg.getFloat("/scene/light/ambient/2", 0.28f)),
-        glm::vec3(cfg.getFloat("/scene/light/diffuse/0", 0.85f),
-                  cfg.getFloat("/scene/light/diffuse/1", 0.83f),
-                  cfg.getFloat("/scene/light/diffuse/2", 0.78f)));
+    if (m_window) {
+        m_debugOverlay->init();
+        m_renderer->init(m_width, m_height);
+        m_renderer->setLighting(
+            glm::vec3(cfg.getFloat("/scene/light/direction/0", 0.5f),
+                      cfg.getFloat("/scene/light/direction/1", -1.0f),
+                      cfg.getFloat("/scene/light/direction/2", 0.3f)),
+            glm::vec3(cfg.getFloat("/scene/light/ambient/0", 0.25f),
+                      cfg.getFloat("/scene/light/ambient/1", 0.25f),
+                      cfg.getFloat("/scene/light/ambient/2", 0.28f)),
+            glm::vec3(cfg.getFloat("/scene/light/diffuse/0", 0.85f),
+                      cfg.getFloat("/scene/light/diffuse/1", 0.83f),
+                      cfg.getFloat("/scene/light/diffuse/2", 0.78f)));
+    }
 
     // The field itself (walls/ball/lighting) is ready; no robot exists yet --
     // see addRobot(). GrpcServer exists so addRobot() can register robots
@@ -139,15 +143,16 @@ int App::addRobot(const std::string& robotConfigPath, float spawnX, float spawnZ
     entry.robot->init(entry.config, m_physics->world());
     // (camera phase set below, after init)
     entry.robot->setTeam(team);
-    entry.camera->init(entry.config, entry.robot->mirrorProfile(), entry.robot->cameraHeight(), m_renderer.get());
+    if (m_window) {
+        entry.camera->init(entry.config, entry.robot->mirrorProfile(), entry.robot->cameraHeight(), m_renderer.get());
+        entry.camera->setPhase(0.5f * (float)(m_robots.size() % 2)); // alternate frames, see Camera::setPhase
+    }
     entry.lidar->init(entry.config, m_physics->world());
     entry.dribbler->init(entry.config);
     entry.kicker->init(entry.config);
     entry.kicker->setActors(entry.robot.get(), m_ball.get());
     entry.imu->init(entry.config);
-    entry.camera->setPhase(0.5f * (float)(m_robots.size() % 2)); // alternate frames, see Camera::setPhase
-
-    m_grpc->registerRobot(id, entry.robot.get(), entry.camera.get(), entry.lidar.get(),
+    m_grpc->registerRobot(id, entry.robot.get(), m_window ? entry.camera.get() : nullptr, entry.lidar.get(),
                            entry.dribbler.get(), entry.kicker.get(), entry.imu.get());
 
     m_robots.push_back(std::move(entry));
@@ -276,13 +281,15 @@ void App::run()
         // Cap dt to avoid spiral of death
         if (dt > 0.1f) dt = 0.1f;
 
-        SDL_Event e;
-        while (SDL_PollEvent(&e)) {
-            handleEvent(e);
-        }
+        if (m_window) {
+            SDL_Event e;
+            while (SDL_PollEvent(&e)) {
+                handleEvent(e);
+            }
 
-        const Uint8* keys = SDL_GetKeyboardState(nullptr);
-        handleKeyboardInput(keys, dt);
+            const Uint8* keys = SDL_GetKeyboardState(nullptr);
+            handleKeyboardInput(keys, dt);
+        }
 
         if (m_grpc->shutdownRequested()) m_running = false; // hard stop (Shutdown RPC)
         if (m_grpc->phase() == 2) beginQuit();              // SetGamePhase(STOPPING) from a client
@@ -314,10 +321,14 @@ void App::run()
         }
         Uint64 t1 = SDL_GetPerformanceCounter();
 
-        render();
+        if (m_window) render();
         Uint64 t2 = SDL_GetPerformanceCounter();
         testHooks();
-        SDL_GL_SwapWindow(m_window);
+        if (m_window) SDL_GL_SwapWindow(m_window);
+        else {
+            const Uint64 elapsed = SDL_GetTicks64() - now;
+            if (elapsed < 33) SDL_Delay(33 - elapsed);
+        }
         Uint64 t3 = SDL_GetPerformanceCounter();
 
         // Frame-time breakdown, printed every 2 s when ROBOCUP_PERF is set.
@@ -347,7 +358,7 @@ void App::testHooks()
     static Uint64 startTicks = 0;
     static std::vector<double> times;
     static size_t next = 0;
-    if (shotTimes && times.empty()) {
+    if (m_window && shotTimes && times.empty()) {
         std::stringstream ss(shotTimes); std::string tok;
         while (std::getline(ss, tok, ',')) times.push_back(std::atof(tok.c_str()));
     }
