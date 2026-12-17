@@ -138,6 +138,11 @@ void Kicker::stepDischarge(float subDt)
         if (m_armatureVel < 0.0f) m_armatureVel = 0.0f;
         m_hasFiredThisStroke = false; // fully retracted: ready to fire again
     }
+    // With the shipped config the armature is overdamped (zeta ~ 1.2), so it
+    // returns to 0 only asymptotically and never reaches exactly 0: the reset
+    // above never fired and every kick after the first one did nothing. Count
+    // the armature as retracted once it is within 5 % of the stroke.
+    if (m_armaturePos < 0.05f * m_stroke) m_hasFiredThisStroke = false;
 }
 
 // 1D collision between the armature (mass m_armatureMass, speed
