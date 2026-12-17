@@ -91,6 +91,7 @@ public:
 private:
     bool initSDL();
     bool initGL();
+    void testHooks();
     void handleEvent(const SDL_Event& e);
     void update(float dt);
     void render();

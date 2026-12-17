@@ -313,6 +313,7 @@ void App::run()
 
         render();
         Uint64 t2 = SDL_GetPerformanceCounter();
+        testHooks();
         SDL_GL_SwapWindow(m_window);
         Uint64 t3 = SDL_GetPerformanceCounter();
 
@@ -328,6 +329,44 @@ void App::run()
                 sU = sR = sS = 0; n = 0; last = SDL_GetTicks64();
             }
         }
+    }
+}
+
+// Test hooks driven by environment variables (no effect when unset):
+//   ROBOCUP_AUTOSTART=1            start the game as soon as all slots have joined
+//   ROBOCUP_SHOT_DIR=<dir>         write PPM screenshots of the window into <dir>
+//   ROBOCUP_SHOT_TIMES=3,10,20     seconds after game start to take them
+void App::testHooks()
+{
+    static const char* autostart = std::getenv("ROBOCUP_AUTOSTART");
+    static const char* shotDir   = std::getenv("ROBOCUP_SHOT_DIR");
+    static const char* shotTimes = std::getenv("ROBOCUP_SHOT_TIMES");
+    static Uint64 startTicks = 0;
+    static std::vector<double> times;
+    static size_t next = 0;
+    if (shotTimes && times.empty()) {
+        std::stringstream ss(shotTimes); std::string tok;
+        while (std::getline(ss, tok, ',')) times.push_back(std::atof(tok.c_str()));
+    }
+    if (autostart && m_grpc->phase() == 0 && m_robots.size() >= 4) {
+        m_grpc->setPhase(1); startTicks = SDL_GetTicks64();
+        std::cout << "[Test] autostart" << std::endl;
+    }
+    if (shotDir && startTicks && next < times.size()
+        && (SDL_GetTicks64() - startTicks) / 1000.0 >= times[next]) {
+        int w, h; SDL_GL_GetDrawableSize(m_window, &w, &h);
+        std::vector<unsigned char> px((size_t)w * h * 3);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+        std::string path = std::string(shotDir) + "/shot_" + std::to_string((int)times[next]) + "s.ppm";
+        FILE* f = std::fopen(path.c_str(), "wb");
+        if (f) {
+            std::fprintf(f, "P6\n%d %d\n255\n", w, h);
+            for (int y = h - 1; y >= 0; --y) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, f);
+            std::fclose(f);
+            std::cout << "[Test] screenshot " << path << std::endl;
+        }
+        ++next;
     }
 }
 
