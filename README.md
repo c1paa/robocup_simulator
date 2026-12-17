@@ -1,8 +1,8 @@
 # RoboCup Vision Simulator
 
-A single-robot 3D simulator for RoboCup Junior Soccer (Vision/Open league). It renders a field
-and a robot with a catadioptric (mirror) omnidirectional camera, steps physics with Bullet, and
-is meant to expose robot control + sensor data to external clients over gRPC.
+A 3D simulator for RoboCup Junior Soccer (Vision/Open league), up to 2 v 2. It renders a field
+and robots with a catadioptric (mirror) omnidirectional camera, steps physics with Bullet, and
+exposes robot control + sensor data to external Python programs over gRPC.
 
 See [`ROADMAP.md`](ROADMAP.md) for what's implemented vs. still a stub, and
 [`AGENTS.md`](AGENTS.md) for conventions to follow when changing the code (human or AI).
@@ -109,10 +109,48 @@ specs are normally given. Every value is converted to metres once, at load time,
 that reads it (search for `/ MM` in `src/*.cpp`). Don't mix units elsewhere — always read
 config through `Config::getFloat/getInt/getString` and convert immediately.
 
+## Match mode (2 v 2) and example programs
+
+`./run_simulator.sh` with no arguments opens an empty field in "waiting" and four slots
+(`yellow_1`, `yellow_2`, `blue_1`, `blue_2`, from `simulator/configs/match.json`). Each robot is
+controlled by its own Python program that joins a slot through `robot_hal` (see
+[`python/README.md`](python/README.md)). The game starts with **P** in the window or with
+`Simulator.start_game()`; **R** resets it. Goals are counted by the simulator (`[Score] ...` in its
+console output and the `YELLOW n : m BLUE` line on screen).
+
+Python clients need the one-time setup from "Python client" above (venv + `pip install -r
+python/requirements.txt` + `bash python/generate_proto.sh`) and `PYTHONPATH=python` (or run them
+from `examples/`, which sits next to `python/`):
+
+```bash
+# terminal 1
+./run_simulator.sh
+# terminal 2: four scripted robots, 30 s, prints statistics
+cd examples && PYTHONPATH=../python python demo_match.py 30
+```
+
+| Script | What it does |
+|---|---|
+| `examples/main.py` | minimal robot program: join a slot, drive forward |
+| `examples/demo_match.py` | 4 scripted robots, match statistics |
+| `examples/play_match.py` + `examples/run_matches.sh` | game algorithm (yellow) vs simple bot (blue), N matches |
+| `examples/test_motion.py` | commanded vs measured speed (SC3) |
+| `examples/test_kicker.py` | kick speed repeatability (SC4) |
+| `examples/test_camera.py` | ball detection and distance error of the mirror camera (SC6) |
+| `examples/test_collisions.py`, `run_collision_repeats.sh` | robot-robot collisions (SC2) |
+
+### Test hooks (environment variables, no effect when unset)
+
+`ROBOCUP_AUTOSTART=1` start the game once 4 robots joined; `ROBOCUP_PERF=1` print fps timing;
+`ROBOCUP_SHOT_DIR=<dir>` + `ROBOCUP_SHOT_TIMES=1,6,15` save screenshots (PPM) at those seconds after
+the start; `ROBOCUP_CAM_DIST` / `ROBOCUP_CAM_PITCH` initial viewer camera distance / pitch.
+
 ## Current status
 
-This is a work in progress. The viewer, field rendering, the real mirror-camera image, the gRPC
-interface (`SensorStream`/`SendCommand`), the robot's 3-omni-wheel Bullet-physics drivetrain
-(friction/slip, dead-reckoning odometry), the ball, dribbler/kicker, a lidar sensor, and field-wall
-collision all work. Only one robot is supported (see `ROADMAP.md` item 6 for what multi-robot would
-need). Full breakdown and priorities are in [`ROADMAP.md`](ROADMAP.md).
+The simulator runs a 2 v 2 match: four robots, each driven by its own Python program through
+`SimRobotHAL`, with the 3-omni-wheel Bullet drivetrain (slip, delay, drifting odometry), the ball,
+dribbler, kicker (capacitor + coil model), IMU, lidar, mirror camera, field with goals and score.
+What has and has not been checked against the project success criteria is written down in
+`docs/personal-project/SC_STATUS.md` (if present); full priorities are in [`ROADMAP.md`](ROADMAP.md).
+Measured limits: about 25 fps with four robots with cameras on a laptop (the target of 30 was
+lowered to 25); no sensor or motion value has been compared with a real robot.

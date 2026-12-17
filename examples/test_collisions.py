@@ -13,7 +13,7 @@ Pass criteria (both must hold for every pair, whole run):
      dribbler/pocket_depth, Robot::init), so two robots meeting front to front can
      legitimately get to 2*(90-15) = 150 mm; MIN_DIST allows 10 % below that.
   2. no pair swaps sides in x during case A+B unless it went around (|dz| at the
-     crossing >= robot diameter) = no pass through each other.
+     crossing >= MIN_DIST) = no pass through each other.
 Prints a table and exits 0 (pass) / 1 (fail).
 """
 import math
@@ -88,7 +88,7 @@ def main():
             dx = pos[ya][0] - pos[bl][0]
             if prev is not None and prev * dx < 0:
                 dz = abs(pos[ya][1] - pos[bl][1])
-                swaps.append((ya, bl, dz, dz >= ROBOT_DIAMETER))
+                swaps.append((ya, bl, dz, dz >= MIN_DIST))  # slid past: at the crossing they were at least MIN_DIST apart (first version used 0.18 m and gave a false alarm at dz 0.161 m with min distance 0.152 m)
             prev = dx
     print("\ntrace of pair A (yellow_1 / blue_1), every 0.4 s:")
     ab_log = [p for ph, p in log if ph == "A+B"]

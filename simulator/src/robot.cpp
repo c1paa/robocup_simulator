@@ -229,7 +229,7 @@ void Robot::init(Config& cfg, btDiscreteDynamicsWorld* world)
     // than the thin (10mm) walls/goal boxes in a single substep and tunnel
     // through them without ever registering contact under discrete detection
     // alone. Same rationale as Ball — see ball.cpp.
-    m_body->setCcdMotionThreshold(radius);
+    m_body->setCcdMotionThreshold(0.004f); // low: also catches robot-robot push-through at 1-2 m/s (SC2)
     m_body->setCcdSweptSphereRadius(radius * 0.5f);
     m_world->addRigidBody(m_body.get());
 
