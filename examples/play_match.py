@@ -36,7 +36,8 @@ def drive(h, pose, tx, tz, tyaw, vmax=0.8, k=2.0):
     x, z, yaw = pose[0], pose[2], pose[3]
     ex, ez = tx - x, tz - z
     c, s = math.cos(yaw), math.sin(yaw)
-    bx, bz = ex * c + ez * s, -ex * s + ez * c
+    # Positive yaw turns body +X toward world -Z. Invert this rotation.
+    bx, bz = ex * c - ez * s, ex * s + ez * c
     d = math.hypot(bx, bz)
     sc = min(1.0, vmax / (k * d)) if d > 1e-6 else 1.0
     h.send_velocity(k * bx * sc, k * bz * sc, max(-3.0, min(3.0, 3.0 * wrap(tyaw - yaw))))
@@ -57,7 +58,7 @@ class Attacker:
         ux, uz = gx - bx, 0.0 - bz
         n = math.hypot(ux, uz) or 1.0
         ux, uz = ux / n, uz / n
-        goal_yaw = math.atan2(uz, ux)
+        goal_yaw = -math.atan2(uz, ux)
         h.dribble(1.0)
         v = h.get_capacitor_voltage() or 0.0
         if now < self.kicking_until:
@@ -71,13 +72,13 @@ class Attacker:
         if held:
             # carry the ball straight at the goal, shoot from the opponent half
             side = 1.0 if self.team == "yellow" else -1.0
-            aligned = abs(wrap(math.atan2(0.0 - z, gx - x) - yaw)) < 0.25
+            aligned = abs(wrap(-math.atan2(0.0 - z, gx - x) - yaw)) < 0.25
             if side * x > 0.45 and abs(z) < 0.5 and aligned and v >= 45.0:
                 h.open_kicker()
                 self.kicking_until = now + 0.06
                 self.last_kick = now
                 return
-            drive(h, pose, gx, 0.0, math.atan2(0.0 - z, gx - x), vmax=0.7)
+            drive(h, pose, gx, 0.0, -math.atan2(0.0 - z, gx - x), vmax=0.7)
             return
         # not held: stage behind the ball on the ball->goal line, then run onto it
         sx, sz = bx - ux * 0.22, bz - uz * 0.22
@@ -101,7 +102,7 @@ class Keeper:
         side = 1.0 if self.team == "yellow" else -1.0
         h.dribble(1.0)
         if abs(bx - ox) < 0.45 and abs(bz) < 0.5:
-            drive(h, pose, bx, bz, math.atan2(bz - z, bx - x), vmax=0.8)
+            drive(h, pose, bx, bz, -math.atan2(bz - z, bx - x), vmax=0.8)
         else:
             drive(h, pose, ox + side * 0.25, max(-0.25, min(0.25, bz * 0.5)), 0.0 if side > 0 else math.pi, vmax=0.8)
 
@@ -112,7 +113,7 @@ class SimpleBot:
 
     def step(self, pose, ball, now):
         self.h.dribble(1.0)
-        drive(self.h, pose, ball[0], ball[2], math.atan2(ball[2] - pose[2], ball[0] - pose[0]), vmax=0.8)
+        drive(self.h, pose, ball[0], ball[2], -math.atan2(ball[2] - pose[2], ball[0] - pose[0]), vmax=0.8)
 
 
 def main():
