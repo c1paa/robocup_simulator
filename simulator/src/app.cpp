@@ -50,6 +50,9 @@ bool App::init(const std::string& configDir)
     m_minDistance      = cfg.getFloat("/viewer/min_distance",      2.0f);
     m_maxDistance      = cfg.getFloat("/viewer/max_distance",      60.0f);
     m_showGrid         = cfg.getInt("/viewer/show_grid",           1) != 0;
+    // Test hook: ROBOCUP_CAM_DIST / ROBOCUP_CAM_PITCH set the initial viewer camera (for demo recordings).
+    if (const char* d = std::getenv("ROBOCUP_CAM_DIST"))  m_cameraDistance = (float)std::atof(d);
+    if (const char* p = std::getenv("ROBOCUP_CAM_PITCH")) m_viewerPitch    = (float)std::atof(p);
     m_showPhysicsDebug  = cfg.getInt("/viewer/show_physics_debug", 0) != 0;
 
     m_renderer = std::make_unique<Renderer>();
@@ -358,7 +361,7 @@ void App::testHooks()
         std::vector<unsigned char> px((size_t)w * h * 3);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
         glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
-        std::string path = std::string(shotDir) + "/shot_" + std::to_string((int)times[next]) + "s.ppm";
+        std::string path = std::string(shotDir) + "/shot_" + std::to_string((int)(times[next] * 1000.0 + 0.5)) + "ms.ppm";
         FILE* f = std::fopen(path.c_str(), "wb");
         if (f) {
             std::fprintf(f, "P6\n%d %d\n255\n", w, h);
