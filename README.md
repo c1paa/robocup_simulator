@@ -123,9 +123,10 @@ python/requirements.txt` + `bash python/generate_proto.sh`) and `PYTHONPATH=pyth
 from `examples/`, which sits next to `python/`):
 
 ```bash
-# terminal 1
-./run_simulator.sh
+# terminal 1 (ROBOCUP_AUTOSTART=1 starts the game when 4 robots joined; without it press P in the window)
+ROBOCUP_AUTOSTART=1 ./run_simulator.sh
 # terminal 2: four scripted robots, 30 s, prints statistics
+source .venv/bin/activate
 cd examples && PYTHONPATH=../python python demo_match.py 30
 ```
 
